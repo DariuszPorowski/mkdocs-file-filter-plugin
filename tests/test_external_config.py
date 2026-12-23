@@ -1,37 +1,52 @@
-"""TODO."""
+"""External file validation and safe YAML loading."""
 
-import pathlib
+from pathlib import Path
 
 import pytest
+import yaml
 from mkdocs.exceptions import PluginError
 
 from mkdocs_file_filter_plugin.external_config import ExternalConfig
 
+FIXTURES = Path(__file__).parent / "fixtures"
 
-class TestExternalConfig:
-    """TODO."""
 
-    @pytest.mark.parametrize(
-        ("test_input", "expected"),
-        [
-            ("tests/fixtures/test_external_config_valid.yml", {"only_doc_pages": True}),
-        ],
-    )
-    def test_load_external_config_valid(self, test_input: str, expected: dict) -> None:
-        """TODO."""
-        config_file_path = pathlib.Path(test_input)
-        outcome = ExternalConfig().load(config_file_path)
-        assert outcome == expected
+def test_only_explicit_overrides() -> None:
+    """Defaults must not replace values set inline."""
+    assert ExternalConfig().load(FIXTURES / "test_external_config_valid.yml") == {"only_doc_pages": True}
 
-    @pytest.mark.parametrize(
-        ("test_input", "expected"),
-        [
-            ("tests/fixtures/test_external_config_invalid.yml", "Wrong key 'foo' in {'foo': 'bar'}"),
-        ],
-    )
-    def test_load_external_config_invalid(self, test_input: str, expected: str) -> None:
-        """TODO."""
-        config_file_path = pathlib.Path(test_input)
-        with pytest.raises(PluginError) as exception:
-            ExternalConfig().load(config_file_path)
-        assert exception.match(expected)
+
+def test_unknown_option() -> None:
+    """Report the bad key and the file containing it."""
+    with pytest.raises(PluginError, match=r"Wrong key 'foo' in .*test_external_config_invalid\.yml"):
+        ExternalConfig().load(FIXTURES / "test_external_config_invalid.yml")
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("config: nested.yml", "Wrong key 'config'"),
+        ("false", "expected a mapping"),
+        ("[]", "expected a mapping"),
+        ("enabled: null", "cannot be null"),
+        ("include_glob: [true]", "include_glob"),
+        ("exclude_regex: ['[']", "Invalid regex"),
+        ("exclude_tag: [", "Cannot load"),
+    ],
+)
+def test_invalid_config(tmp_path: Path, text: str, message: str) -> None:
+    """Configuration mistakes should be reported by MkDocs, not as Python tracebacks."""
+    path = tmp_path / "filter.yml"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(PluginError, match=message):
+        ExternalConfig().load(path)
+
+
+def test_env_is_local_to_external_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Support !ENV without adding a constructor to PyYAML's global safe loader."""
+    path = tmp_path / "filter.yml"
+    monkeypatch.setenv("FILTER_ENABLED", "false")
+    path.write_text("enabled: !ENV FILTER_ENABLED", encoding="utf-8")
+    assert ExternalConfig().load(path) == {"enabled": False}
+    with pytest.raises(yaml.constructor.ConstructorError):
+        yaml.safe_load("!ENV FILTER_ENABLED")

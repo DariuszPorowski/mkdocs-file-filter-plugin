@@ -1,135 +1,93 @@
-"""Main plugin module."""
+"""MkDocs file-filter plugin."""
 
 from __future__ import annotations
 
-import pathlib
-from typing import Literal
+from pathlib import Path, PurePath
+from typing import Literal, Union
+from urllib.parse import urlsplit
 
-from mkdocs.config.defaults import MkDocsConfig  # noqa: TCH002
-from mkdocs.exceptions import PluginError as MkDocsPluginError
-from mkdocs.plugins import BasePlugin as MkDocsPlugin
-from mkdocs.plugins import event_priority
-from mkdocs.structure.files import Files as MkDocsFiles
-from mkdocs.structure.nav import Navigation as MkDocsNavigation
-from mkdocs.structure.nav import (
-    _add_parent_links,
-    _add_previous_and_next_links,
-    _get_by_type,
-)
-from mkdocs.structure.pages import Page as MkDocsPage
+from mkdocs.config.defaults import MkDocsConfig
+from mkdocs.exceptions import PluginError
+from mkdocs.plugins import BasePlugin, get_plugin_logger
+from mkdocs.structure.files import Files, InclusionLevel, set_exclusions
 
-from . import logger as log
 from .external_config import ExternalConfig
-from .judger import Judger
 from .plugin_config import PluginConfig
+from .rules import FileRules
+
+log = get_plugin_logger("file-filter")
+NavItem = Union[str, list["NavItem"], dict[str, "NavItem"]]
 
 
-class FileFilter(MkDocsPlugin[PluginConfig]):
-    """TODO."""
-
-    def on_startup(
-        self,
-        *,
-        command: Literal["build", "gh-deploy", "serve"],
-        dirty: bool,  # noqa: ARG002 # pylint: disable=unused-argument
-    ) -> None:
-        """TODO."""
-        self.is_serve = command == "serve"  # pylint: disable=attribute-defined-outside-init
-
-    def on_config(self, config: MkDocsConfig) -> MkDocsConfig | None:  # noqa: C901
-        """TODO."""
-        for name, plugin in config.plugins.items():
-            if name == "file-filter":
-                break
-            if hasattr(plugin, "on_nav"):
-                log.info(
-                    str(
-                        f'The plugin "{name}" might not work correctly when '
-                        "placed after file-filter in the list of plugins. "
-                        'It defines an "on_nav" handler that will be overridden '
-                        "by file-filter in some circumstances.",
-                    ),
-                )
-            if hasattr(plugin, "on_files"):
-                log.info(
-                    str(
-                        f'The plugin "{name}" might not work correctly when '
-                        "placed after file-filter in the list of plugins. "
-                        'It defines an "on_files" handler that will be overridden '
-                        "by file-filter in some circumstances.",
-                    ),
-                )
-
-        if self.config.config is not None:
-            external_config = ExternalConfig()
-            file_filter_config = external_config.load(pathlib.Path(self.config.config))
-            for k in self.config:
-                if k != "config":
-                    self.config[k] = file_filter_config.get(k, self.config[k])
-
-            config.watch.append(str(pathlib.Path(self.config.config)))
-
-        if not self.config.enabled:
-            log.debug("plugin disabled")
+def _filter_nav(item: NavItem, hidden: set[str]) -> NavItem | None:
+    """Remove targets we filtered and their empty sections before MkDocs validates nav."""
+    if isinstance(item, str):
+        url = urlsplit(item)
+        if not url.scheme and not url.netloc and PurePath(url.path).as_posix() in hidden:
             return None
-        if not self.config.enabled_on_serve and self.is_serve:
-            log.debug("plugin disabled on serve")
+        return item
+    if isinstance(item, list):
+        return [kept for child in item if (kept := _filter_nav(child, hidden)) is not None] or None
+    return {title: kept for title, child in item.items() if (kept := _filter_nav(child, hidden)) is not None} or None
+
+
+class FileFilter(BasePlugin[PluginConfig]):
+    """Filter files before MkDocs constructs pages and navigation."""
+
+    supports_multiple_instances = True
+    is_serve = False
+
+    def on_startup(self, *, command: Literal["build", "gh-deploy", "serve"], dirty: bool) -> None:  # noqa: ARG002
+        """Remember the command across live rebuilds."""
+        self.is_serve = command == "serve"
+
+    @property
+    def _enabled(self) -> bool:
+        return self.config.enabled and (not self.is_serve or self.config.enabled_on_serve)
+
+    def on_config(self, config: MkDocsConfig) -> MkDocsConfig | None:
+        """Apply external overrides and watch each configuration file once."""
+        if self.config.config:
+            path = self.config.config
+            overrides = ExternalConfig(config_file_path=config.config_file_path).load(Path(path))
+            self.config.update(overrides)
+            if path not in config.watch:
+                config.watch.append(path)
+
+        if not self._enabled:
             return None
 
-        if self.config.mkdocsignore is True:
-            if pathlib.Path(self.config.mkdocsignore_file).is_file() is False:
-                raise MkDocsPluginError(str(f"The path '{self.config.mkdocsignore_file}' isn't an existing file."))
-            config.watch.append(str(pathlib.Path(self.config.mkdocsignore_file)))
-
-        for k in self.config:
-            log.debug(f"Config value '{k}' = {self.config[k]}")
+        if self.config.mkdocsignore:
+            path = self.config.mkdocsignore_file
+            if not Path(path).is_file():
+                raise PluginError(f"The path '{path}' isn't an existing file.")
+            if path not in config.watch:
+                config.watch.append(path)
 
         return config
 
-    # @event_priority(-100)
-    def on_files(self, files: MkDocsFiles, config: MkDocsConfig) -> MkDocsFiles | None:
-        """TODO."""
-        if not self.config.enabled:
-            return None
-        if not self.config.enabled_on_serve and self.is_serve:
+    def on_files(self, files: Files, config: MkDocsConfig) -> Files | None:
+        """Remove excluded files and let MkDocs generate the remaining navigation links."""
+        if not self._enabled:
             return None
 
-        judger = Judger(self.config, config)
-        files_new = []
+        rules = FileRules(self.config, config)
+        kept = []
+        hidden = set()
         for file in files:
-            result, reason = judger.evaluate_file(file)
-            if result:
-                log.debug(f"include file: {file.src_path} (because {reason})")
-                files_new.append(file)
-            else:
-                log.debug(f"exclude file: {file.src_path} (because {reason})")
+            decision = rules.evaluate(file)
+            log.debug("%s: %s", file.src_uri, decision.name)
+            if decision is not InclusionLevel.INCLUDED:
+                hidden.add(file.src_uri)
+            if decision is InclusionLevel.EXCLUDED:
+                continue
+            if decision is InclusionLevel.NOT_IN_NAV:
+                # Generated files may still be drafts or excluded by MkDocs itself.
+                set_exclusions([file], config)
+                if file.inclusion.is_in_nav():
+                    file.inclusion = InclusionLevel.NOT_IN_NAV
+            kept.append(file)
 
-        return MkDocsFiles(files_new)
-
-    @event_priority(-100)
-    def on_nav(
-        self,
-        nav: MkDocsNavigation,
-        config: MkDocsConfig,
-        files: MkDocsFiles,  # pylint: disable=unused-argument  # noqa: ARG002
-    ) -> MkDocsNavigation | None:
-        """TODO."""
-        if not self.config.enabled:
-            return None
-        if not self.config.enabled_on_serve and self.is_serve:
-            return None
-        if not self.config.filter_nav:
-            return None
-
-        judger = Judger(self.config, config)
-        nav_items_new = []
-        for nav_item in nav.items:
-            result = judger.evaluate_nav(nav_item)
-            if result is not None:
-                nav_items_new.append(result)
-
-        pages = _get_by_type(nav_items_new, MkDocsPage)
-        _add_previous_and_next_links(pages)
-        _add_parent_links(nav_items_new)
-
-        return MkDocsNavigation(nav_items_new, pages)
+        if self.config.filter_nav and hidden and config.nav is not None:
+            config.nav = _filter_nav(config.nav, hidden) or []
+        return Files(kept)

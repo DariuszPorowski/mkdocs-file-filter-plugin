@@ -1,37 +1,36 @@
 {
-  "$schema": "https://json-schema.org/draft-07/schema",
+  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "mkdocs-file-filter-plugin schema",
+  "definitions": {
+    "plugin": {
+      "markdownDescription": "https://github.com/DariuszPorowski/mkdocs-file-filter-plugin/blob/main/README.md#configuration",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "schema-file-filter-config.json#/definitions/options"
+        }
+      ]
+    }
+  },
   "oneOf": [
     {
-      "title": "mkdocs-file-filter-plugin",
-      "markdownDescription": "https://github.com/DariuszPorowski/mkdocs-file-filter-plugin/blob/main/README.md",
       "enum": [
-        "file-filter"
+        "file-filter",
+        "file_filter"
       ]
     },
     {
       "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
       "properties": {
         "file-filter": {
-          "markdownDescription": "https://github.com/DariuszPorowski/mkdocs-file-filter-plugin/blob/main/README.md#configuration",
-          "type": "object",
-          "default": null,
-          "properties": {
-            "config": {
-              "title": "External config file path",
-              "markdownDescription": "https://github.com/DariuszPorowski/mkdocs-file-filter-plugin/blob/main/README.md#configuration",
-              "type": "string",
-              "default": null,
-              "format": "path"
-            }
-          },
-          "anyOf": [
-            {
-              "$ref": "https://raw.githubusercontent.com/DariuszPorowski/mkdocs-file-filter-plugin/main/schema-file-filter-config.json",
-              "additionalProperties": true
-            }
-          ],
-          "additionalProperties": true
+          "$ref": "#/definitions/plugin"
+        },
+        "file_filter": {
+          "$ref": "#/definitions/plugin"
         }
       },
       "additionalProperties": false

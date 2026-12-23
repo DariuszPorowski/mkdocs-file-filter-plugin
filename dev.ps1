@@ -1,7 +1,13 @@
-poetry poe clean-win
-poetry poe pre-commit-all
-poetry poe test
-poetry poe build
-Push-Location tests\fixtures
-poetry run mkdocs serve --config-file mkdocs.plugins.yml --verbose
-Pop-Location
+Push-Location $PSScriptRoot
+try {
+  uv run --locked pre-commit run --all-files --hook-stage pre-push
+  if ($LASTEXITCODE) { exit $LASTEXITCODE }
+  uv run --locked pytest
+  if ($LASTEXITCODE) { exit $LASTEXITCODE }
+  uv build --no-sources
+  if ($LASTEXITCODE) { exit $LASTEXITCODE }
+  uv run --locked mkdocs serve --config-file tests\fixtures\mkdocs.plugins.yml --verbose
+  exit $LASTEXITCODE
+} finally {
+  Pop-Location
+}
