@@ -8,42 +8,34 @@ To contribute, please follow these steps:
 
 1. Fork the project repository on GitHub.
 1. Create a new branch for your feature or bug fix.
-1. Setup development environment.
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and set up the development environment from the repository root. uv uses `.python-version` and creates `.venv` automatically.
 
     ```shell
-    # install pipx
-    python3 -m pip install --user pipx
-    pipx ensurepath
-
-    # install poetry + plugins
-    pipx install poetry
-    pipx inject poetry poetry-plugin-up
-    pipx inject poetry poetry-dynamic-versioning
-    pipx inject poetry poethepoet
-
-    # install project dependencies
-    poetry install
-
-    # bump dependencies to the latest
-    poetry up --latest
-
-    # do test build
-    poetry build
+    uv sync --locked
+    uv run --locked pre-commit install
     ```
 
-1. Make your changes.
-1. Lint and validate your code.
+1. Make your changes and update the relevant documentation and tests. For dependency upgrades, run `uv lock --upgrade` and include `uv.lock` in your change.
+1. Check the project:
 
     ```shell
-    poetry run pre-commit run --all-files
+    uv run --locked pre-commit run --all-files --hook-stage pre-push
+    uv run --locked pytest
+    uv run --locked mkdocs build --strict -f tests/fixtures/mkdocs.yml
+    uv run --locked mkdocs build --strict -f tests/fixtures/mkdocs.plugins.yml
+    uv build --no-sources
     ```
 
-1. Commit your changes.
-1. Make sure the `README.md` and any other relevant documentation are kept up-to-date.
-1. Make your changes and commit them with descriptive commit messages; check [Conventional Commits](https://www.conventionalcommits.org) as a suggestion.
+    For a local preview, run `uv run --locked mkdocs serve -f tests/fixtures/mkdocs.plugins.yml`. The `dev.sh` and `dev.ps1` scripts run the hooks, tests and package build before starting this preview.
+
+1. Commit your changes with descriptive messages; see [Conventional Commits](https://www.conventionalcommits.org) for suggestions.
 1. Push to your forked repository.
 1. Create a new pull request from your fork to this project.
-1. Please ensure that your pull request includes a detailed description of your changes and that your code adheres to the code style guidelines outlined below.
+1. Include a description of the changes and how you tested them in the pull request.
+
+## Releases
+
+Local builds use the development version in `pyproject.toml`. The publish workflow sets the package version from the `vX.Y.Z` tag with `uv version --frozen` before building the wheel and source distribution. It does not commit version changes.
 
 ## 🔰 Code of Conduct
 

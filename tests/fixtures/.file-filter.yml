@@ -1,25 +1,7 @@
 ---
-# mkdocsignore: false
-# include_glob:
-#   - "test/test.md"
-#   - "**/draft-*.md"
-# include_tag:
-#   - foo
-#   - "#bar"
-# exclude_tag:
-#   - "#bar"
-
-# INCLUDE ONLY DOC TAGED WITH 'released'
-# only_doc_pages: true
-# exclude_regex:
-#   - '.*\.md$'
-# include_tag:
-#   - released
-
 only_doc_pages: true
-# mkdocsignore: true
+mkdocsignore: true
 exclude_glob:
-  - "**/draft-*.md"
   - "**/preview-*.md"
 include_tag:
   - released
@@ -27,4 +9,4 @@ include_tag:
 exclude_tag:
   - draft
 include_regex:
-  - "tags.md"
+  - 'tags\.md$'

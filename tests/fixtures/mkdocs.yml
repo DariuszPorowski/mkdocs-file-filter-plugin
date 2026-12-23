@@ -2,13 +2,22 @@
 INHERIT: mkdocs.base.yml
 
 nav:
-  - TODO: todo.md
+  - Home: README.md
+  - Guides:
+      - First: test1/README.md
+      - Published: test1/bar.md
+      - test1/foo.md
+      - test1/test.md
+      - Drafts:
+          - test1/_drafts/draft-foo.md
+          - test1/_drafts/draft-bar.md
+      - Second: test2/README.md
+      - Previews:
+          - test2/previews/README.md
+          - test2/previews/preview-foo.md
+  - Tags: tags.md
 
 plugins:
   - search
   - file-filter:
       config: !ENV [MY_FILE_FILTER_CONFIG, ".file-filter.yml"]
-      # enabled: !ENV [CI, true]
-      # enabled_on_serve: true
-      # filter_nav: true
-      # only_doc_pages: true

@@ -16,38 +16,22 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref }}
-          fetch-depth: 0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
-      - name: Install Poetry
+      - name: Build the tagged version
         run: |
-          pipx install poetry
-          pipx inject poetry poetry-plugin-up
-          pipx inject poetry poetry-dynamic-versioning
-          pipx inject poetry poethepoet
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version-file: .python-version
-          cache: poetry
-
-      - name: Install dependencies
-        run: poetry install --without=dev --verbose
-
-      - name: Build
-        run: poetry build --verbose
+          uv lock --check
+          uv version --frozen "${GITHUB_REF_NAME#v}"
+          uv build --no-sources
 
       - name: Publish to PyPI
-        run: poetry publish --verbose --username=__token__ --password "${PYPI_API_TOKEN}" --verbose
+        run: uv publish
         env:
-          PYPI_API_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
+          UV_PUBLISH_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
 
       - name: Upload build to artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plugin
           path: |
@@ -55,22 +39,9 @@ jobs:
             schema*.json
 
       - name: Update release assets
-        id: gh-release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           prerelease: false
           files: |
             dist/*
             schema*.json
-
-      # https://docs.github.com/en/rest/releases/releases#update-a-release
-      # - name: Mark as latest
-      #   uses: octokit/request-action@v2.1.7
-      #   id: set_release_make_latest
-      #   with:
-      #     route: PATCH /repos/{repo}/releases/{release_id}
-      #     repo: ${{ github.repository }}
-      #     release_id: ${{ steps.gh-release.outputs.id }}
-      #     make_latest: true
-      #   env:
-      #     GITHUB_TOKEN: ${{ github.token }}

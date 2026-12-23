@@ -67,7 +67,7 @@ body:
     attributes:
       label: 🌌 Environment (MkDocs)
       description: "What mkdocs version are you running? Get it with: `mkdocs --version`"
-      placeholder: 1.4.3
+      placeholder: 1.6.1
     validations:
       required: false
   - type: textarea

@@ -1,52 +1,37 @@
-"""Plugin input configuration from external file."""
+"""Load external overrides using the same validators as inline options."""
 
-import pathlib
+from pathlib import Path
 
 import yaml
 from mkdocs.exceptions import PluginError
-from schema import Optional, Schema, SchemaError
-from yaml_env_tag import construct_env_tag
+from mkdocs.utils.yaml import get_yaml_loader
 
-from . import logger as log
+from .plugin_config import FilterConfig
 
 
-class ExternalConfig:  # pylint: disable=too-few-public-methods
-    """TODO."""
+class ExternalConfig(FilterConfig):
+    """A safe, environment-aware YAML configuration without nested includes."""
 
-    def __init__(self) -> None:
-        """TODO."""
-        self.config_schema = Schema(
-            {
-                Optional("enabled"): bool,
-                Optional("enabled_on_serve"): bool,
-                Optional("only_doc_pages"): bool,
-                Optional("metadata_property"): str,
-                Optional("mkdocsignore"): bool,
-                Optional("mkdocsignore_file"): str,
-                Optional("exclude_glob"): [str],
-                Optional("exclude_regex"): [str],
-                Optional("exclude_tag"): [str],
-                Optional("include_glob"): [str],
-                Optional("include_regex"): [str],
-                Optional("include_tag"): [str],
-                Optional("filter_nav"): bool,
-            },
-        )
-
-    def load(self, config_path: pathlib.Path) -> dict:
-        """TODO."""
-        log.debug(f"Loading config file: {config_path.name!s}")
-        yaml.SafeLoader.add_constructor("!ENV", construct_env_tag)
-        with pathlib.Path.open(config_path, encoding="utf-8") as config_file:
-            config = yaml.safe_load(config_file) or {}
-        config_file.close()
-        self.__validate_schema(config)
-        return config
-
-    def __validate_schema(self, config: dict) -> None:
-        """TODO."""
+    def load(self, config_path: Path) -> dict[str, object]:
+        """Validate the file and return only options explicitly supplied by the user."""
         try:
-            self.config_schema.validate(config)
-            log.debug("Configuration file is valid.")
-        except SchemaError as schema_error:
-            raise PluginError(str(schema_error)) from schema_error
+            with config_path.open(encoding="utf-8") as stream:
+                data = yaml.load(stream, Loader=get_yaml_loader(yaml.SafeLoader))  # noqa: S506 - SafeLoader plus !ENV
+        except (OSError, UnicodeError, yaml.YAMLError) as error:
+            raise PluginError(f"Cannot load {config_path}: {error}") from error
+        if data is None:
+            return {}
+        if not isinstance(data, dict):
+            raise PluginError(f"{config_path}: expected a mapping of file-filter options.")
+        for key, value in data.items():
+            if key not in self:
+                raise PluginError(f"Wrong key {key!r} in {config_path}")
+            if value is None:
+                raise PluginError(f"{config_path}: option {key!r} cannot be null.")
+
+        self.load_dict(data)
+        errors, warnings = self.validate()
+        if errors or warnings:
+            key, message = (errors or warnings)[0]
+            raise PluginError(f"{config_path}: option {key!r}: {message}")
+        return {key: self[key] for key in data}

@@ -1,9 +1,8 @@
 #!/bin/bash
+set -euo pipefail
 
-poetry poe clean-linux
-poetry poe pre-commit-all
-poetry poe test
-poetry poe build
-pushd "tests/fixtures" || exit
-poetry run mkdocs serve --config-file mkdocs.plugins.yml --verbose
-popd || exit
+cd "$(dirname "$0")"
+uv run --locked pre-commit run --all-files --hook-stage pre-push
+uv run --locked pytest
+uv build --no-sources
+uv run --locked mkdocs serve --config-file tests/fixtures/mkdocs.plugins.yml --verbose

@@ -2,35 +2,29 @@
 name: CI
 on:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
       - '**/*.py'
-      - 'poetry.lock'
-      - 'poetry.toml'
+      - '.github/workflows/ci.yml'
+      - '.python-version'
       - 'pyproject.toml'
+      - 'uv.lock'
       - 'tests/**'
       - 'schema*.json'
   pull_request:
-    # https://docs.github.com/en/actions/using-workflows/events-that-trigger-workflows#pull_request
-    types:
-      - opened
-      - ready_for_review
-      - synchronize
-      - reopened
-    branches:
-      - main
+    types: [opened, ready_for_review, synchronize, reopened]
+    branches: [main]
     paths:
       - '**/*.py'
-      - 'poetry.lock'
-      - 'poetry.toml'
+      - '.github/workflows/ci.yml'
+      - '.python-version'
       - 'pyproject.toml'
+      - 'uv.lock'
       - 'tests/**'
       - 'schema*.json'
 
-# Allow one concurrent
 concurrency:
-  group: ${{ format('{0}-{1}-{2}-{3}-{4}', github.workflow, github.event_name, github.ref || github.event.client_payload.ref, github.base_ref, github.head_ref) }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -38,111 +32,72 @@ permissions:
 
 jobs:
   test:
-    if: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && !github.event.pull_request.draft) }}
-    name: Test
+    if: ${{ !github.event.pull_request.draft }}
+    name: Test and package
     permissions:
-      issues: read
+      contents: read
       checks: write
-      pull-requests: write
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
-      - name: Install Poetry
-        run: |
-          pipx install poetry
-          pipx inject poetry poetry-plugin-up
-          pipx inject poetry poetry-dynamic-versioning
-          pipx inject poetry poethepoet
+      - name: Run pytest
+        run: >-
+          uv run --locked pytest --junitxml=report-junit.xml --cov=mkdocs_file_filter_plugin
+          --cov-report=term-missing --cov-report=html --cov-report=xml --cov-report=lcov
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version-file: .python-version
-          cache: poetry
-
-      - name: Install dependencies
-        run: poetry install --verbose
-
-      - name: Run PyTest
-        run: poetry poe test
+      - name: Build wheel and source distribution
+        run: uv build --no-sources
 
       - name: Upload coverage reports to Codecov
-        uses: codecov/codecov-action@v4
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage.xml
 
-      - name: Publish Test Results
-        uses: dorny/test-reporter@v1
-        if: ${{ always() }}
+      - name: Publish test results
+        uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13 # v3.3.3
+        if: ${{ !cancelled() && (github.event_name == 'push' || !github.event.pull_request.head.repo.fork) }}
         with:
           name: test-results
-          path: '*-junit.xml'
-          reporter: java-junit
+          path: report-junit.xml
+          reporter: python-xunit
 
-      # - name: Write LCOV Report to Job Summary
-      #   uses: livewing/lcov-job-summary@v1
-      #   with:
-      #     lcov: coverage.lcov
-
-      # - name: Write LCOV Report to PR as comment
-      #   uses: romeovs/lcov-reporter-action@master
-      #   with:
-      #     github-token: ${{ github.token }}
-      #     lcov-file: coverage.lcov
-      #     delete-old-comments: true
-      #     title: Code Coverage Report
-
-      - name: Upload Test and Coverage results
-        uses: actions/upload-artifact@v4
+      - name: Upload test and coverage results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
         with:
           name: Test and Coverage Results
           path: |
-            *-junit.xml
+            report-junit.xml
             coverage.xml
             coverage.lcov
-            htmlcov/*
+            htmlcov/
 
   test-mkdocs:
-    if: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && !github.event.pull_request.draft) }}
-    name: Test MkDocs
-    needs:
-      - test
+    name: MkDocs (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    needs: test
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
-        python-version: ['3.9', '3.10', '3.11', '3.12']
+        python-version: ['3.9', '3.10', '3.11', '3.12', '3.13', '3.14', '3.15']
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install Poetry
-        run: |
-          pipx install poetry
-          pipx inject poetry poetry-plugin-up
-          pipx inject poetry poetry-dynamic-versioning
-          pipx inject poetry poethepoet
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: ${{ matrix.python-version }}
-          cache: poetry
 
-      - name: Install dependencies
-        run: poetry install --verbose
+      - name: Install the built plugin and test dependencies
+        run: uv sync --locked --no-editable
 
-      - name: Test Build
-        run: poetry build --verbose
+      - name: Test plugin behavior
+        run: uv run --no-sync pytest -q
 
-      - name: Test MkDocs build (self)
-        run: poetry run mkdocs build --config-file mkdocs.yml --verbose
-        working-directory: tests/fixtures
+      - name: Build the MkDocs fixture
+        run: uv run --no-sync mkdocs build --strict -f tests/fixtures/mkdocs.yml
 
-      - name: Test MkDocs build (plugins)
-        run: poetry run mkdocs build --config-file mkdocs.plugins.yml --verbose
-        working-directory: tests/fixtures
-        continue-on-error: true
+      - name: Build with Material and third-party plugins
+        run: uv run --no-sync mkdocs build --strict -f tests/fixtures/mkdocs.plugins.yml

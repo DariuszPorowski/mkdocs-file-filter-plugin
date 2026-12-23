@@ -12,8 +12,8 @@
 `mkdocs-file-filter-plugin` is a [mkdocs plugin][mkdocs-plugins] that allows you to exclude/include files using Unix-style wildcards (`globs`), regular expressions (`regexes`), `.mkdocsignore` ([gitignore-style][gitignore] file) or Markdown/FrontMatter `tags` metadata.
 
 - [Installation](#installation)
+  - [uv](#uv)
   - [pip](#pip)
-  - [Poetry](#poetry)
 - [Configuration](#configuration)
   - [Basic](#basic)
   - [External config](#external-config)
@@ -33,7 +33,16 @@
 
 ## Installation
 
-This package requires Python >=3.8 and MkDocs version 1.4.0 or higher.
+The plugin requires Python 3.9 or later and MkDocs 1.6.x or a newer 1.x release.
+
+### uv
+
+Add the plugin to your [uv][uv] project:
+
+```console
+uv add mkdocs-file-filter-plugin
+uv run mkdocs build
+```
 
 ### pip
 
@@ -45,8 +54,8 @@ pip install mkdocs-file-filter-plugin
 
 Or include it in a `requirements.txt` file in your project:
 
-```python
-mkdocs==1.4.*
+```text
+mkdocs>=1.6,<2
 mkdocs-file-filter-plugin
 ```
 
@@ -56,19 +65,11 @@ and run
 pip install -r requirements.txt
 ```
 
-### Poetry
-
-Install the plugin using [Poetry][poetry]:
-
-```console
-poetry add mkdocs-file-filter-plugin
-```
-
 ## Configuration
 
 ### Basic
 
-Add a plugin configuration to `mkdocs.yml` - below example contains only example, to adjust config for your needs read [Usage](#usage) section:
+Add `file-filter` (also available as `file_filter`) to `mkdocs.yml`. All options are optional. See [Usage](#usage) for smaller examples.
 
 ```yaml
 # mkdocs.yml
@@ -104,7 +105,7 @@ plugins:
 
 ### External config
 
-The plugin supports external files for the plugin configuration. If the external config file is specified, then plugin's config properties from `mkdocs.yml` are overwritten.
+An external YAML file overrides only the options it specifies. Other settings in `mkdocs.yml` are preserved. Both `config` and `mkdocsignore_file` paths are relative to `mkdocs.yml`, even when the latter is set in an external file.
 
 ```yaml
 # mkdocs.yml
@@ -148,9 +149,7 @@ include_tag:
 
 > ⚠️ **NOTE**
 >
-> - External config uses exactly the same properties as plugin's config in the `mkdocs.yml` except `config` property.
->
-> - External config support [MkDocs Environment Variables][mkdocs-envs] as well.
+> External files support the same options as `mkdocs.yml` except `config`, and the same [environment variable syntax][mkdocs-envs].
 
 ### Options
 
@@ -163,6 +162,7 @@ The below table shows all supported options by the plugin.
 | `enabled_on_serve`  | bool     | `true`          | Turn on/off plugin on `serve` command                                                             |
 | `only_doc_pages`    | bool     | `false`         | Filtering limited only to the documentation pages (markdown files), the rest included by default. |
 | `filter_nav`        | bool     | `true`          | Remove `nav` items pointed to excluded files                                                      |
+| `filter_nav_tag`    | [string] | *none*          | Hide matching pages from navigation without excluding them from the build when `filter_nav` is on |
 | `mkdocsignore`      | bool     | `false`         | Use gitignore-style file for patterns                                                             |
 | `mkdocsignore_file` | string   | `.mkdocsignore` | Path to gitignore-style file with patterns                                                        |
 | `metadata_property` | string   | `tags`          | What Markdown/FrontMatter metadata property list will be used for checking keywords               |
@@ -177,13 +177,13 @@ The below table shows all supported options by the plugin.
 
 > ⚠️ **NOTE**
 >
-> - If you do not provide patterns, everything will stay the same - standard MkDocs behavior - include all.
+> - Files are included by default. `include_*` rules are exceptions to exclusions, not an allowlist. To include only matching pages, see [Filter only documentation pages](#filter-only-documentation-pages).
 >
 > - Because of the YAML syntax specifics, glob/regex patterns that start with a punctuation mark must be quoted.
 >
 > - The preferred way for quotes is to use single quotes `'` rather than double quotes `"` - regex backslash escapes are preserved correctly without being doubled up.
 >
-> - You can combine all patterns - globs/regexes with tags, and mkdocsignore.
+> - You can combine globs, regexes, tags and `.mkdocsignore`. Use `/` in patterns on all platforms, including Windows.
 
 ### Globs
 
@@ -195,6 +195,7 @@ plugins:
       exclude_glob:
         - 'drafts/**'
       include_glob:
+        - 'drafts/preview-*.md'
         - 'drafts/**/preview-*.md'
 ```
 
@@ -202,7 +203,9 @@ plugins:
 
 > ⚠️ **NOTE**
 >
-> **Glob** patterns relative to your [docs_dir][mkdocs-docs-dir] setting from `mkdocs.yml`
+> Globs use case-sensitive `fnmatch` matching on the full path relative to [docs_dir][mkdocs-docs-dir]. `*` can match `/`.
+
+Markdown extensions such as Snippets expand references after file filtering. Embedding a snippet does not automatically publish its source file. If you also need a downloadable copy, list that file's exact path in `include_glob` instead of allowing its entire extension.
 
 ### Regexes
 
@@ -221,7 +224,7 @@ plugins:
 
 > ⚠️ **NOTE**
 >
-> **Regex** patterns relative to your [docs_dir][mkdocs-docs-dir] setting from `mkdocs.yml`
+> Regexes match from the beginning of the path relative to [docs_dir][mkdocs-docs-dir]. Use `.*` to match anywhere in the path.
 
 ### Tags
 
@@ -229,7 +232,7 @@ You can filter your content based on the [Markdown metadata][mkdocs-metadata] (o
 
 #### Tags metadata property
 
-By default plugin filter files using `tags` property of your Markdown metadata.
+By default, the plugin reads `tags` from Markdown metadata. A list of strings or a single string is matched by exact, case-sensitive value. YAML front matter must start on the first line.
 
 ```yaml
 # mkdocs.yml
@@ -249,7 +252,6 @@ plugins:
 `fileA.md` metadata example:
 
 ```markdown
-<!-- fileA.md -->
 ---
 tags:
   - foo
@@ -264,7 +266,6 @@ Lorem ipsum dolor sit amet...
 `fileB.md` metadata example:
 
 ```markdown
-<!-- fileB.md -->
 ---
 tags:
   - abc
@@ -303,7 +304,6 @@ plugins:
 `fileA.md` metadata example:
 
 ```markdown
-<!-- fileA.md -->
 ---
 tags:
   - foo
@@ -321,7 +321,6 @@ Lorem ipsum dolor sit amet...
 `fileB.md` metadata example:
 
 ```markdown
-<!-- fileB.md -->
 ---
 tags:
   - foo
@@ -367,22 +366,20 @@ docs/**/draft-*.md
 
 > ⚠️ **NOTE**
 >
-> **.mkdocsignore** patterns relative to your root.
+> `.mkdocsignore` patterns are relative to the directory containing `mkdocs.yml`, so include the `docs/` prefix when using the default `docs_dir`. Negated patterns (`!`) can re-include files.
 
 ### Navigation filtering
 
-Suppose you customized [MkDocs navigation configuration][mkdocs-nav], and your `nav` contains elements defined in exclude patterns. In that case, the default MkDocs behavior is to render navigation to a non-existing file, and generated site gives 404.
+By default, the plugin removes links to filtered files and any sections left empty from your [MkDocs navigation][mkdocs-nav] before MkDocs validates it. This preserves configured titles and nested sections. Unrelated links are left to MkDocs to validate, so mistakes in `nav` still surface in strict builds.
 
-By default, the plugin filters those cases and removes not working navigation items.
-
-You can control the plugin's behavior to explicitly disable that option by setting `filter_nav: false`.
+Set `filter_nav: false` to keep explicit navigation unchanged. Links to files excluded from the build may then cause warnings or 404s.
 
 Example `mkdocs.yml` config.
 
 ```yaml
 # mkdocs.yml
 nav:
-- Foo: exclude/this/path
+- Foo: exclude/this/path/foo.md
 - Bar: exclude/this/file/draft.md
 - Abc:
     - About: exclude/this/path/about.md
@@ -400,7 +397,7 @@ plugins:
 Nav **results** with `filter_nav: false`:
 
 ```yaml
-- Foo: exclude/this/path # -> 404
+- Foo: exclude/this/path/foo.md # -> 404
 - Bar: exclude/this/file/draft.md # -> 404
 - Abc:
     - About: exclude/this/path/about.md # -> 404
@@ -416,11 +413,15 @@ Nav **results** with `filter_nav: true`:
 - Xyz: path/xyz.md
 ```
 
-> ⚠️ **NOTE**
->
-> If you use any other 3rd-party plugins that modify navigation (e.g., [mkdocs-awesome-pages-plugin][mkdocs-awesome-pages-plugin-pypi]) - first, test and evaluate expected behavior. Plugin configuration order may impact results.
->
-> In most cases is recommended to transform navigation first and next filter with the file-filter plugin.
+To keep pages accessible by URL but out of both automatic and explicit navigation, use `filter_nav_tag`:
+
+```yaml
+plugins:
+  - file-filter:
+      filter_nav_tag: [hidden]
+```
+
+This uses `metadata_property` just like `exclude_tag`, and has no effect when `filter_nav` is `false`. Hidden pages are still published and can appear in search. An exclusion still removes the page entirely.
 
 ### Filter only documentation pages
 
@@ -443,7 +444,20 @@ plugins:
 
 ### Conflict behavior
 
-It is possible to exclude and include will have conflict. For example, you could exclude `drafts/**` but include `*.md`. In that case, **include** has higher priority over exclude. So all `*.md` files from the drafts folder will be **included**.
+Within one filter, **include wins** over every exclusion, including `.mkdocsignore`. For example, `include_glob: ['*.md']` keeps Markdown files even if `exclude_glob: ['drafts/**']` matches them.
+
+For an exclusion that must win over an earlier exception, list `file-filter` more than once. Each instance sees only the files retained by the previous instance. Later includes cannot restore a removed file.
+
+```yaml
+plugins:
+  - file-filter:
+      exclude_glob: ['drafts/**']
+      include_tag: [released]
+  - file-filter:
+      exclude_tag: [internal]
+```
+
+This keeps released drafts unless they are also tagged `internal`.
 
 ## 3rd party plugins compatibility
 
@@ -452,7 +466,7 @@ This plugin has been tested with [Material for MkDocs][mkdocs-material-link] the
 - [mkdocs-awesome-pages-plugin][mkdocs-awesome-pages-plugin-pypi] plugin allows you to customize how your pages show up in the navigation of your MkDocs without having to configure the entire structure in your `mkdocs.yml`
 - [mkdocs-exclude-unused-files][mkdocs-exclude-unused-files-pypi] cleans up mkdocs output from files that are not referenced in pages (useful to have the smaller artifact and not exposing not attached files after filtration with the file-filter).
 
-Example `mkdocs.yml` config with the proper order of plugins.
+Place plugins that generate files before `file-filter`, and plugins that consume the filtered files after it. Navigation generated later by another plugin is controlled by that plugin. For example:
 
 ```yaml
 # mkdocs.yml
@@ -489,12 +503,12 @@ plugins:
 [pypi-stats-link]: https://pypistats.org/packages/mkdocs-file-filter-plugin
 [github-ci-image]: https://img.shields.io/github/actions/workflow/status/DariuszPorowski/mkdocs-file-filter-plugin/ci.yml?style=flat-square&branch=main&event=push
 [github-ci-link]: https://github.com/DariuszPorowski/mkdocs-file-filter-plugin/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush
-[mkdocs-plugins]: http://www.mkdocs.org/user-guide/plugins
+[mkdocs-plugins]: https://www.mkdocs.org/user-guide/plugins/
 [mkdocs-envs]: https://www.mkdocs.org/user-guide/configuration/#environment-variables
 [mkdocs-metadata]: https://www.mkdocs.org/user-guide/writing-your-docs/#meta-data
 [mkdocs-docs-dir]: https://www.mkdocs.org/user-guide/configuration/#docs_dir
 [mkdocs-nav]: https://www.mkdocs.org/user-guide/writing-your-docs/#configure-pages-and-navigation
-[poetry]: https://python-poetry.org
+[uv]: https://docs.astral.sh/uv/
 [pip]: https://pip.pypa.io
 [gitignore]: https://git-scm.com/docs/gitignore#_pattern_format
 [mit]: https://opensource.org/licenses/MIT
