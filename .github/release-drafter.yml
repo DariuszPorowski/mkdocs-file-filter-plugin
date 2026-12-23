@@ -3,7 +3,7 @@ name-template: v$RESOLVED_VERSION
 tag-template: v$RESOLVED_VERSION
 footer: |
 
-  See details of all code changes: https://github.com/$OWNER/$REPOSITORY/compare/$PREVIOUS_TAG...v$RESOLVED_VERSION since previous release.
+  See details of all code changes: https://github.com/$OWNER/$REPOSITORY/compare/$PREVIOUS_TAG...$RESOLVED_TAG since previous release.
 template: |
   ## 🔄️ What's Changed
 
@@ -13,67 +13,38 @@ template: |
 
   $CONTRIBUTORS
 
+change-template: "- $CHANGE_TITLE @$CHANGE_AUTHOR ($CHANGE_REFERENCE)"
+change-title-escapes: '\<*_&'
+
 categories:
+  - type: pre-exclude
+    when:
+      label: skip-changelog
   - title: 💥 Breaking
-    labels:
-      - major
-      - breaking
+    semver-increment: major
+    when:
+      labels: [major, breaking]
   - title: 🚀 Features
-    labels:
-      - minor
-      - feature
-      - enhancement
+    semver-increment: minor
+    when:
+      labels: [minor, feature, enhancement]
   - title: 🐛 Bug Fixes
-    labels:
-      - fix
-      - bugfix
-      - bug
+    when:
+      labels: [fix, bugfix, bug]
   - title: 🧰 Maintenance
-    labels:
-      - maintenance
-      - chore
+    when:
+      labels: [maintenance, chore]
   - title: 📚 Documentation
-    labels:
-      - doc
-      - docs
-      - documentation
+    when:
+      labels: [doc, docs, documentation]
   - title: 🌌 Other changes
-    label: patch
+    when:
+      label: patch
   - title: ⬆️ Dependencies
-    labels:
-      - dependencies
-      - deps
+    when:
+      labels: [dependencies, deps]
     collapse-after: 3
   - title: 🚨 Security
-    label: security
+    when:
+      label: security
     collapse-after: 3
-exclude-labels:
-  - skip-changelog
-change-template: "- $TITLE @$AUTHOR (#$NUMBER)"
-change-title-escapes: '\<*_&' # You can add # and @ to disable mentions, and add ` to disable code blocks.
-version-resolver:
-  major:
-    labels:
-      - major
-      - breaking
-  minor:
-    labels:
-      - minor
-      - feature
-      - enhancement
-  patch:
-    labels:
-      - patch
-      - fix
-      - bugfix
-      - bug
-      - maintenance
-      - chore
-      - doc
-      - docs
-      - documentation
-      - deps
-      - dependencies
-      - security
-  default: patch
-# TODO autolabeler https://github.com/release-drafter/release-drafter/#autolabeler
