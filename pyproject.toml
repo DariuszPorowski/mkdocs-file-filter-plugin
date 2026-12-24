@@ -15,7 +15,7 @@ authors = [
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.9,<4"
+requires-python = ">=3.12,<4"
 dependencies = ["mkdocs>=1.6,<2", "pathspec>=0.12.1", "pyyaml>=6.0.2"]
 keywords = [
   "mkdocs",
@@ -34,9 +34,6 @@ classifiers = [
   "Development Status :: 3 - Alpha",
   "Programming Language :: Python",
   "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.9",
-  "Programming Language :: Python :: 3.10",
-  "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",

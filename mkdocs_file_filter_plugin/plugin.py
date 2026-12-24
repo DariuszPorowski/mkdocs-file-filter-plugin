@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path, PurePath
-from typing import Literal, Union
+from typing import Literal
 from urllib.parse import urlsplit
 
 from mkdocs.config.defaults import MkDocsConfig
@@ -16,7 +16,7 @@ from .plugin_config import PluginConfig
 from .rules import FileRules
 
 log = get_plugin_logger("file-filter")
-NavItem = Union[str, list["NavItem"], dict[str, "NavItem"]]
+type NavItem = str | list[NavItem] | dict[str, NavItem]
 
 
 def _filter_nav(item: NavItem, hidden: set[str]) -> NavItem | None:

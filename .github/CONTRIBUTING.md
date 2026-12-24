@@ -8,7 +8,7 @@ To contribute, please follow these steps:
 
 1. Fork the project repository on GitHub.
 1. Create a new branch for your feature or bug fix.
-1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and set up the development environment from the repository root. uv uses `.python-version` and creates `.venv` automatically.
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and set up the development environment from the repository root. Development requires Python 3.12 or later. uv uses `.python-version` and creates `.venv` automatically.
 
     ```shell
     uv sync --locked
