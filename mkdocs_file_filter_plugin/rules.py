@@ -57,31 +57,33 @@ class FileRules:
         return source.is_relative_to(self.root) and self.ignore.match_file(source.relative_to(self.root).as_posix())
 
     def evaluate(self, file: File) -> InclusionLevel:
-        """Include rules override exclusions, and unmatched files are retained."""
+        """Resolve opposing file rules before applying navigation-only tags."""
         options = self.options
         is_page = file.is_documentation_page()
         if options.only_doc_pages and not is_page:
             return InclusionLevel.INCLUDED
 
+        behavior = options.conflict_behavior
         nav_tags = options.filter_nav_tag if options.filter_nav else []
         included = _matches(file.src_uri, options.include_glob, options.include_regex)
-        if included and not nav_tags:
+        if included and behavior == "include" and not nav_tags:
             return InclusionLevel.INCLUDED
 
-        excluded = not included and (
-            _matches(file.src_uri, options.exclude_glob, options.exclude_regex) or self._ignored(file)
-        )
-        if excluded and not options.include_tag:
+        excluded = _matches(file.src_uri, options.exclude_glob, options.exclude_regex) or self._ignored(file)
+        if excluded and (behavior == "exclude" or not (included or options.include_tag)):
             return InclusionLevel.EXCLUDED
 
         tags: set[str] = set()
         if is_page and (options.include_tag or options.exclude_tag or nav_tags):
             tags = _tags(file, options.metadata_property)
-        if (
-            not included
-            and tags.isdisjoint(options.include_tag)
-            and (excluded or not tags.isdisjoint(options.exclude_tag))
-        ):
+            included = included or not tags.isdisjoint(options.include_tag)
+            excluded = excluded or not tags.isdisjoint(options.exclude_tag)
+
+        if included and excluded:
+            if behavior == "error":
+                raise PluginError(f"file-filter: {file.src_uri!r} matches both include and exclude rules.")
+            excluded = behavior == "exclude"
+        if excluded:
             return InclusionLevel.EXCLUDED
         if not tags.isdisjoint(nav_tags):
             return InclusionLevel.NOT_IN_NAV

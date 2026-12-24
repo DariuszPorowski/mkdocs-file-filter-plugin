@@ -29,6 +29,7 @@ def test_unknown_option() -> None:
         ("false", "expected a mapping"),
         ("[]", "expected a mapping"),
         ("enabled: null", "cannot be null"),
+        ("conflict_behavior: unknown", "conflict_behavior"),
         ("include_glob: [true]", "include_glob"),
         ("exclude_regex: ['[']", "Invalid regex"),
         ("exclude_tag: [", "Cannot load"),

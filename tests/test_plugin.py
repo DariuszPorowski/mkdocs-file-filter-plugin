@@ -91,11 +91,15 @@ def test_instances_filter_in_order_without_changing_source_files(tmp_path: Path)
     assert kept.abs_src_path is None
 
 
-def test_external_ignore_rules_are_relative_to_the_site(tmp_path: Path) -> None:
-    """External overrides, negation, and inline exceptions work outside the project directory."""
+@pytest.mark.parametrize(
+    ("behavior", "expected"),
+    [("include", {"keep.md", "exception.md"}), ("exclude", {"keep.md"})],
+)
+def test_external_ignore_rules_are_relative_to_the_site(tmp_path: Path, behavior: str, expected: set[str]) -> None:
+    """External conflict settings apply to ignore rules and inline exceptions outside the site directory."""
     (tmp_path / "rules").mkdir()
     (tmp_path / "rules" / "filter.yml").write_text(
-        "mkdocsignore: true\nmkdocsignore_file: custom.ignore\n", encoding="utf-8"
+        f"mkdocsignore: true\nmkdocsignore_file: custom.ignore\nconflict_behavior: {behavior}\n", encoding="utf-8"
     )
     (tmp_path / "custom.ignore").write_text("/docs/**/*.md\n!docs/keep.md\n", encoding="utf-8")
     config = _site(
@@ -114,9 +118,64 @@ def test_external_ignore_rules_are_relative_to_the_site(tmp_path: Path) -> None:
     files = get_files(config)
     files.append(File.generated(config, "virtual/file.md", content="# Generated"))
 
-    assert {f.src_uri for f in config.plugins.on_files(files, config=config)} == {"keep.md", "exception.md"}
+    assert {f.src_uri for f in config.plugins.on_files(files, config=config)} == expected
     assert str(tmp_path / "rules" / "filter.yml") in config.watch
     assert str(tmp_path / "custom.ignore") in config.watch
+
+
+@pytest.mark.parametrize(
+    ("path", "tag"),
+    [("draft.md", "released"), ("public.md", "internal")],
+)
+@pytest.mark.parametrize("behavior", ["include", "exclude", "error"])
+def test_conflicting_path_and_tag_rules(tmp_path: Path, path: str, tag: str, behavior: str) -> None:
+    """A path match must not mask a conflicting tag match in either direction."""
+    config = _site(
+        tmp_path,
+        f"""
+        plugins:
+          - file-filter:
+              conflict_behavior: {behavior}
+              include_glob: [public.md]
+              exclude_regex: ['^draft']
+              include_tag: [released]
+              exclude_tag: [internal]
+        """,
+    )
+    config.plugins.on_config(config)
+    page = File.generated(config, path, content=f"---\ntags: [{tag}]\n---\n# Example")
+    files = Files([page])
+
+    if behavior == "error":
+        with pytest.raises(PluginError, match="both include and exclude") as error:
+            config.plugins.on_files(files, config=config)
+        assert path in str(error.value)
+    else:
+        assert list(config.plugins.on_files(files, config=config)) == ([page] if behavior == "include" else [])
+
+
+def test_conflict_error_only_applies_to_opposing_file_rules(tmp_path: Path) -> None:
+    """Multiple includes and navigation-only tags do not conflict with each other."""
+    config = _site(
+        tmp_path,
+        """
+        nav: [index.md, hidden.md, draft.md]
+        plugins:
+          - file-filter:
+              conflict_behavior: error
+              include_glob: [hidden.md]
+              include_tag: [public]
+              filter_nav_tag: [hidden]
+              exclude_tag: [draft]
+        """,
+    )
+    config.plugins.on_config(config)
+    home = File.generated(config, "index.md", content="# Home")
+    hidden = File.generated(config, "hidden.md", content="---\ntags: [hidden, public]\n---\n# Hidden")
+    draft = File.generated(config, "draft.md", content="---\ntags: draft\n---\n# Draft")
+
+    assert list(config.plugins.on_files(Files([home, hidden, draft]), config=config)) == [home, hidden]
+    assert config.nav == ["index.md"]
 
 
 def test_excluded_sources_are_not_read_or_confused_with_other_links(tmp_path: Path) -> None:

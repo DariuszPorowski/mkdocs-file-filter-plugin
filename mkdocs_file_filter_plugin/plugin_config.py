@@ -24,6 +24,7 @@ class FilterConfig(Config):
     enabled = opt.Type(bool, default=True)
     enabled_on_serve = opt.Type(bool, default=True)
     only_doc_pages = opt.Type(bool, default=False)
+    conflict_behavior = opt.Choice(("include", "exclude", "error"), default="include")
     exclude_glob = opt.ListOfItems(opt.Type(str), default=[])
     exclude_regex = opt.ListOfItems(_Regex(str), default=[])
     exclude_tag = opt.ListOfItems(opt.Type(str), default=[])
