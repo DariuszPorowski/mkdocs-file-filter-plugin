@@ -161,6 +161,7 @@ The below table shows all supported options by the plugin.
 | `enabled`           | bool     | `true`          | Turn on/off plugin without removing/adding plugin's config from `mkdocs.yml`                      |
 | `enabled_on_serve`  | bool     | `true`          | Turn on/off plugin on `serve` command                                                             |
 | `only_doc_pages`    | bool     | `false`         | Filtering limited only to the documentation pages (markdown files), the rest included by default. |
+| `conflict_behavior` | string   | `include`       | [Resolve conflicting rules](#conflict-behavior) with `include`, `exclude`, or `error`              |
 | `filter_nav`        | bool     | `true`          | Remove `nav` items pointed to excluded files                                                      |
 | `filter_nav_tag`    | [string] | *none*          | Hide matching pages from navigation without excluding them from the build when `filter_nav` is on |
 | `mkdocsignore`      | bool     | `false`         | Use gitignore-style file for patterns                                                             |
@@ -177,7 +178,7 @@ The below table shows all supported options by the plugin.
 
 > ⚠️ **NOTE**
 >
-> - Files are included by default. `include_*` rules are exceptions to exclusions, not an allowlist. To include only matching pages, see [Filter only documentation pages](#filter-only-documentation-pages).
+> - Files are included by default. `include_*` rules are not an allowlist. To include only matching pages, see [Filter only documentation pages](#filter-only-documentation-pages).
 >
 > - Because of the YAML syntax specifics, glob/regex patterns that start with a punctuation mark must be quoted.
 >
@@ -444,9 +445,23 @@ plugins:
 
 ### Conflict behavior
 
-Within one filter, **include wins** over every exclusion, including `.mkdocsignore`. For example, `include_glob: ['*.md']` keeps Markdown files even if `exclude_glob: ['drafts/**']` matches them.
+`conflict_behavior` applies when a file matches both an `include_*` rule and an `exclude_*` rule or `.mkdocsignore` in the same filter instance. For example, `drafts/guide.md` matches both rules below:
 
-For an exclusion that must win over an earlier exception, list `file-filter` more than once. Each instance sees only the files retained by the previous instance. Later includes cannot restore a removed file.
+```yaml
+plugins:
+  - file-filter:
+      conflict_behavior: exclude
+      exclude_glob: ['drafts/**']
+      include_glob: ['*.md']
+```
+
+- `include` (default) keeps `drafts/guide.md`, preserving the original behavior.
+- `exclude` removes `drafts/guide.md` from the build.
+- `error` stops the build and reports the conflicting file's path, even without `--strict`.
+
+Files that match neither rule are still included. `filter_nav_tag` only controls navigation and never creates a file conflict.
+
+You can also list `file-filter` more than once. Each instance has its own conflict setting and sees only the files retained by the previous instance. Later includes cannot restore a removed file.
 
 ```yaml
 plugins:

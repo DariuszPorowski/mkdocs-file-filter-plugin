@@ -43,6 +43,17 @@
           "type": "boolean",
           "default": false
         },
+        "conflict_behavior": {
+          "title": "How to handle files matching both include and exclude rules",
+          "markdownDescription": "https://github.com/DariuszPorowski/mkdocs-file-filter-plugin/blob/main/README.md#conflict-behavior",
+          "type": "string",
+          "enum": [
+            "include",
+            "exclude",
+            "error"
+          ],
+          "default": "include"
+        },
         "filter_nav": {
           "title": "Remove navigation items based on excludes",
           "markdownDescription": "https://github.com/DariuszPorowski/mkdocs-file-filter-plugin/blob/main/README.md#usage",
