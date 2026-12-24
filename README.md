@@ -33,7 +33,7 @@
 
 ## Installation
 
-The plugin requires Python 3.9 or later and MkDocs 1.6.x or a newer 1.x release.
+The plugin requires Python 3.12 or later and MkDocs 1.6.x or a newer 1.x release.
 
 ### uv
 

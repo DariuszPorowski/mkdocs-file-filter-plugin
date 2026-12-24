@@ -59,7 +59,7 @@ body:
     attributes:
       label: 🌌 Environment (Python)
       description: "What python version are you running? Get it with: `python --version`"
-      placeholder: 3.10.9
+      placeholder: 3.12.0
     validations:
       required: false
   - type: input
