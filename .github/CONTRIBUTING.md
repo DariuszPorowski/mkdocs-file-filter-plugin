@@ -37,6 +37,10 @@ To contribute, please follow these steps:
 
 Local builds use the development version in `pyproject.toml`. The publish workflow sets the package version from the `vX.Y.Z` tag with `uv version --frozen` before building the wheel and source distribution. It does not commit version changes.
 
+One-time setup: register a [GitHub Trusted Publisher](https://docs.pypi.org/trusted-publishers/adding-a-publisher/) in the project's [PyPI publishing settings](https://pypi.org/manage/project/mkdocs-file-filter-plugin/settings/publishing/). Use owner `DariuszPorowski`, repository `mkdocs-file-filter-plugin`, workflow filename `release-publish.yml`, and environment `PyPI`.
+
+The publishing job uses GitHub OIDC instead of an API token and uploads a signed [PyPI attestation](https://docs.pypi.org/attestations/producing-attestations/) for each distribution. After publication, check the release's **Security** tab on PyPI for provenance. The GitHub release receives the same distributions plus the JSON schemas.
+
 ## 🔰 Code of Conduct
 
 All contributors are expected to adhere to the project name code of conduct. Therefore, please review it before contributing [`Code of Conduct`](./CODE_OF_CONDUCT.md).
